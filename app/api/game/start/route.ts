@@ -21,17 +21,17 @@ export async function POST(request: NextRequest) {
   try {
     const { sessionToken, language = "es" } = await request.json();
 
-    // Request validation
+    // Request validation (synchronous, fast - run first)
     const validation = validateRequest(request, gameStartValidation, {
       sessionToken,
       language,
     });
     if (!validation.valid) {
       if (validation.shouldTrack) {
-        await trackSuspiciousRequest(request, "Invalid request data", {
+        trackSuspiciousRequest(request, "Invalid request data", {
           sessionToken,
           language,
-        });
+        }).catch(console.error);
       }
       return NextResponse.json(
         { error: "Invalid request data", details: validation.errors },
@@ -39,14 +39,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // IP validation
-    const ipValidation = await validateIPRequest(request);
+    // Run independent validations in parallel: IP check, rate limiting
+    const [ipValidation, rateLimitResult] = await Promise.all([
+      validateIPRequest(request),
+      rateLimit(
+        request as unknown as Parameters<typeof rateLimit>[0],
+        START_RATE_LIMIT
+      ),
+    ]);
+
+    // Check IP validation result
     if (!ipValidation.allowed) {
       if (ipValidation.shouldTrack) {
-        await trackSuspiciousActivity(
+        trackSuspiciousActivity(
           request,
           ipValidation.reason || "IP blocked"
-        );
+        ).catch(console.error);
       }
       return NextResponse.json(
         { error: ipValidation.reason || "Request blocked" },
@@ -54,14 +62,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Rate limiting
-    const rateLimitResult = await rateLimit(request as any, START_RATE_LIMIT);
+    // Check rate limiting result
     if (!rateLimitResult.success && rateLimitResult.response) {
       return rateLimitResult.response;
     }
 
-    // Log activity
-    await logIPActivity(request, "game_start", { language });
+    // Log activity (non-blocking, fire-and-forget)
+    logIPActivity(request, "game_start", { language }).catch(console.error);
 
     if (!sessionToken) {
       return NextResponse.json(

@@ -93,11 +93,11 @@ export function WordInput({
           Enviar
         </Button>
       </div>
-      {error && (
+      {error ? (
         <p className="text-sm text-destructive text-center animate-shake">
           {error}
         </p>
-      )}
+      ) : null}
     </div>
   );
 }

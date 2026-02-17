@@ -64,7 +64,22 @@ export function useGame() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-  const wordsSetRef = useRef<Set<string>>(new Set());
+
+  const gameStateRef = useRef(gameState);
+  const isSubmittingRef = useRef(isSubmitting);
+  const inputValueRef = useRef(inputValue);
+
+  useEffect(() => {
+    gameStateRef.current = gameState;
+  }, [gameState]);
+
+  useEffect(() => {
+    isSubmittingRef.current = isSubmitting;
+  }, [isSubmitting]);
+
+  useEffect(() => {
+    inputValueRef.current = inputValue;
+  }, [inputValue]);
 
   const startGame = useCallback(async () => {
     const sessionToken = generateSessionToken();
@@ -98,9 +113,10 @@ export function useGame() {
   }, []);
 
   const submitWord = useCallback(() => {
-    if (gameState.status !== "playing" || isSubmitting) return;
+    const state = gameStateRef.current;
+    if (state.status !== "playing" || isSubmittingRef.current) return;
 
-    const word = inputValue.toLowerCase().trim();
+    const word = inputValueRef.current.toLowerCase().trim();
 
     if (!word) {
       setError("Escribe una palabra");
@@ -112,14 +128,15 @@ export function useGame() {
       return;
     }
 
-    if (!word.startsWith(gameState.lastTwoLetters)) {
+    if (!word.startsWith(state.lastTwoLetters)) {
       setError(
-        `La palabra debe empezar con "${gameState.lastTwoLetters.toUpperCase()}"`
+        `La palabra debe empezar con "${state.lastTwoLetters.toUpperCase()}"`
       );
       return;
     }
 
-    if (wordsSetRef.current.has(word)) {
+    const wordsSet = new Set(state.words);
+    if (wordsSet.has(word)) {
       setError("Ya usaste esta palabra");
       return;
     }
@@ -129,9 +146,9 @@ export function useGame() {
       return;
     }
 
-    const newChainLength = gameState.chainLength + 1;
+    const newChainLength = state.chainLength + 1;
     const wordScore = calculateWordScore(word, newChainLength);
-    const elapsedMs = Date.now() - gameState.wordStartTime;
+    const elapsedMs = Date.now() - state.wordStartTime;
     const combo = getComboMultiplier(elapsedMs);
     const finalWordScore = combo
       ? Math.round(wordScore * combo.multiplier)
@@ -153,7 +170,7 @@ export function useGame() {
         combo,
       }));
     });
-  }, [gameState, inputValue, isSubmitting]);
+  }, []);
 
   const endGame = useCallback(() => {
     setGameState((prev) => ({
@@ -184,10 +201,6 @@ export function useGame() {
     setInputValue("");
     setError(null);
   }, []);
-
-  useEffect(() => {
-    wordsSetRef.current = new Set(gameState.words);
-  }, [gameState.words]);
 
   useEffect(() => {
     if (gameState.status === "playing") {

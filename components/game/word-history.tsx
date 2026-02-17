@@ -21,9 +21,9 @@ export const WordHistory = memo(function WordHistory({
     <div className="w-full max-w-md">
       <div className="text-sm text-muted-foreground mb-2 flex items-center justify-between">
         <span>Historial</span>
-        {hasMore && (
+        {hasMore ? (
           <span className="text-xs">+{wordsLength - maxVisible} más</span>
-        )}
+        ) : null}
       </div>
       <div
         className="flex flex-wrap gap-2 justify-center"

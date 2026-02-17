@@ -5,6 +5,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { QueryProvider } from "@/components/query-client-provider";
+import { ThirdPartyScripts } from "@/components/third-party-scripts";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -80,7 +81,10 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <QueryProvider>{children}</QueryProvider>
+          <QueryProvider>
+            <ThirdPartyScripts />
+            {children}
+          </QueryProvider>
           <div className="fixed top-4 right-4 z-50">
             <ThemeToggle />
           </div>

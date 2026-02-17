@@ -64,15 +64,15 @@ export async function POST(request: NextRequest) {
   try {
     const payload: SubmitPayload = await request.json();
 
-    // Request validation
+    // Request validation (synchronous, fast - run first)
     const validation = validateRequest(request, gameSubmitValidation, payload);
     if (!validation.valid) {
       if (validation.shouldTrack) {
-        await trackSuspiciousRequest(
+        trackSuspiciousRequest(
           request,
           "Invalid submit request",
           payload
-        );
+        ).catch(console.error);
       }
       return NextResponse.json(
         { error: "Invalid request data", details: validation.errors },
@@ -80,14 +80,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // IP validation
-    const ipValidation = await validateIPRequest(request);
+    // Run independent validations in parallel: IP check, rate limiting
+    const [ipValidation, rateLimitResult] = await Promise.all([
+      validateIPRequest(request),
+      rateLimit(
+        request as unknown as Parameters<typeof rateLimit>[0],
+        SUBMIT_RATE_LIMIT
+      ),
+    ]);
+
+    // Check IP validation result
     if (!ipValidation.allowed) {
       if (ipValidation.shouldTrack) {
-        await trackSuspiciousActivity(
+        trackSuspiciousActivity(
           request,
           ipValidation.reason || "IP blocked"
-        );
+        ).catch(console.error);
       }
       return NextResponse.json(
         { error: ipValidation.reason || "Request blocked" },
@@ -95,16 +103,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Rate limiting
-    const rateLimitResult = await rateLimit(request as any, SUBMIT_RATE_LIMIT);
+    // Check rate limiting result
     if (!rateLimitResult.success && rateLimitResult.response) {
       return rateLimitResult.response;
     }
 
-    // Log activity
-    await logIPActivity(request, "game_submit", {
+    // Log activity (non-blocking)
+    logIPActivity(request, "game_submit", {
       wordsCount: payload.words?.length || 0,
-    });
+    }).catch(console.error);
     const {
       playerName,
       countryCode,
